@@ -1,0 +1,59 @@
+bundle:
+  name: campaign-analysis-ingest
+
+sync:
+  exclude:
+    - raw_attachments/**
+    - .venv/**
+    - tests/**
+    - scripts/**
+    - docs/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog to create the schema in (required, e.g. --var catalog=main)
+  schema:
+    default: campaign_analysis
+  volume:
+    default: raw_files
+
+resources:
+  # schema + volume are created idempotently by task 01 (keeps names stable in dev mode)
+  jobs:
+    campaign_analysis_ingest:
+      name: "[${bundle.target}] Campaign analysis ingest"
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      # Pilot: run manually. For production, unpause -> runs whenever a new file lands.
+      trigger:
+        pause_status: PAUSED
+        file_arrival:
+          url: /Volumes/${var.catalog}/${var.schema}/${var.volume}/campaign_analysis/
+      tasks:
+        - task_key: bronze_ingest
+          notebook_task:
+            notebook_path: ./src/01_bronze_ingest.py
+            base_parameters:
+              volume: ${var.volume}
+              landing_subdir: campaign_analysis
+        - task_key: silver_parse
+          depends_on: [{task_key: bronze_ingest}]
+          notebook_task:
+            notebook_path: ./src/02_silver_parse.py
+        - task_key: gold_views_and_dq
+          depends_on: [{task_key: silver_parse}]
+          notebook_task:
+            notebook_path: ./src/03_gold_views.py
+
+targets:
+  # Optional alternative to notebook 00_setup: deploy with the Databricks CLI or the workspace bundle UI.
+  #   databricks bundle deploy -t dev --var catalog=<your_catalog>
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production

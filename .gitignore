@@ -1,0 +1,14 @@
+# customer data never goes in the repo
+raw_attachments/
+*.xlsx
+*.xlsm
+*.docx
+# local / dev only
+.venv/
+.databricks/
+scripts/
+__pycache__/
+*.pyc
+.DS_Store
+/MAPPING.md
+NOTES_INTERNAL.md
